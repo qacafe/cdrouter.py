@@ -41,6 +41,21 @@ def cdrouter_version():
     _cdrouter_version = CDRouterVersion(major, minor, build)
     return _cdrouter_version
 
+def cdrouter_diagnostics(container):
+    """Collect CDRouter's own startup errors from a running container."""
+    cmds = [
+        ('cdrouter.log errors', 'grep -i error /usr/cdrouter-data/logs/cdrouter.log | tail -n 20'),
+        ('cdrouter-cli -check-license', '/usr/cdrouter/bin/cdrouter-cli -check-license 2>&1 | tail -n 20'),
+    ]
+    out = []
+    for (title, cmd) in cmds:
+        try:
+            (_, output) = container.exec_run(['/bin/sh', '-c', cmd])
+            out.append('--- {} ---\n{}'.format(title, output.decode(errors='replace').rstrip()))
+        except Exception as e: # pylint: disable=broad-except
+            out.append('--- {} ---\n(failed: {!r})'.format(title, e))
+    return '\n'.join(out)
+
 @pytest.fixture(name="cdrouter")
 def my_cdrouter():
     client = docker.from_env()
@@ -100,7 +115,8 @@ def my_cdrouter():
                 last_err = e
                 sleep(0.5)
         if ok is False:
-            raise ValueError('unable to connect to cdrouter at {}: {!r}'.format(base, last_err))
+            raise ValueError('unable to connect to cdrouter at {}: {!r}\n{}'.format(
+                base, last_err, cdrouter_diagnostics(container)))
     except:
         container.stop(timeout=0)
         raise
