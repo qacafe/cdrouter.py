@@ -47,6 +47,8 @@ docker:
 
 test:
   image: docker:19.03.12-git
+  services:
+    - docker:28-dind
   stage: build
   timeout: 20m
   needs:

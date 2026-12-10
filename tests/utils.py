@@ -9,6 +9,7 @@ from os.path import basename
 import re
 import tarfile
 from time import sleep, time
+from urllib.parse import urlparse
 
 import docker
 import pytest
@@ -64,9 +65,10 @@ def my_cdrouter():
     container.start()
 
     try:
-        info = docker.APIClient().inspect_container(container.id)
+        info = client.api.inspect_container(container.id)
 
-        ip = info['NetworkSettings']['Gateway']
+        # Published ports are on the Docker host: DOCKER_HOST's host if remote (CI DinD), else the bridge gateway
+        ip = urlparse(environ.get('DOCKER_HOST', '')).hostname or info['NetworkSettings']['Gateway']
         port = info['NetworkSettings']['Ports']['80/tcp'][0]['HostPort']
         base = 'http://{}:{}'.format(ip, port)
         c = CDRouter(base)
