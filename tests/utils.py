@@ -89,16 +89,18 @@ def my_cdrouter():
             raise ValueError('unable to start cdrouter')
 
         ok = False
+        last_err = None
         timeout = time() + 60
         while ok is False and time() < timeout:
             try:
                 c.system.time()
                 ok = True
                 break
-            except: # pylint: disable=bare-except
+            except Exception as e: # pylint: disable=broad-except
+                last_err = e
                 sleep(0.5)
         if ok is False:
-            raise ValueError('unable to connect to cdrouter')
+            raise ValueError('unable to connect to cdrouter at {}: {!r}'.format(base, last_err))
     except:
         container.stop(timeout=0)
         raise
