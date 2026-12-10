@@ -47,6 +47,10 @@ docker:
 
 test:
   image: docker:19.03.12-git
+  services:
+    - docker:28-dind
+  variables:
+    PYTHONUNBUFFERED: "1"
   stage: build
   timeout: 20m
   needs:
@@ -65,7 +69,7 @@ test:
     - apk add python3 curl gcc python3-dev musl-dev linux-headers
     - curl -s https://bootstrap.pypa.io/pip/3.8/get-pip.py | python3
     - pip3 install tox
-    - tox -p --parallel-no-spinner
+    - tox -p --parallel-no-spinner --parallel-live
   interruptible: true
   artifacts:
     name: "cdrouter.py-coverage-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"

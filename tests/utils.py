@@ -9,6 +9,7 @@ from os.path import basename
 import re
 import tarfile
 from time import sleep, time
+from urllib.parse import urlparse
 
 import docker
 import pytest
@@ -40,6 +41,21 @@ def cdrouter_version():
     _cdrouter_version = CDRouterVersion(major, minor, build)
     return _cdrouter_version
 
+def cdrouter_diagnostics(container):
+    """Collect CDRouter's own startup errors from a running container."""
+    cmds = [
+        ('cdrouter.log errors', 'grep -i error /usr/cdrouter-data/logs/cdrouter.log | tail -n 20'),
+        ('cdrouter-cli -check-license', '/usr/cdrouter/bin/cdrouter-cli -check-license 2>&1 | tail -n 20'),
+    ]
+    out = []
+    for (title, cmd) in cmds:
+        try:
+            (_, output) = container.exec_run(['/bin/sh', '-c', cmd])
+            out.append('--- {} ---\n{}'.format(title, output.decode(errors='replace').rstrip()))
+        except Exception as e: # pylint: disable=broad-except
+            out.append('--- {} ---\n(failed: {!r})'.format(title, e))
+    return '\n'.join(out)
+
 @pytest.fixture(name="cdrouter")
 def my_cdrouter():
     client = docker.from_env()
@@ -64,9 +80,10 @@ def my_cdrouter():
     container.start()
 
     try:
-        info = docker.APIClient().inspect_container(container.id)
+        info = client.api.inspect_container(container.id)
 
-        ip = info['NetworkSettings']['Gateway']
+        # Published ports are on the Docker host: DOCKER_HOST's host if remote (CI DinD), else the bridge gateway
+        ip = urlparse(environ.get('DOCKER_HOST', '')).hostname or info['NetworkSettings']['Gateway']
         port = info['NetworkSettings']['Ports']['80/tcp'][0]['HostPort']
         base = 'http://{}:{}'.format(ip, port)
         c = CDRouter(base)
@@ -87,16 +104,19 @@ def my_cdrouter():
             raise ValueError('unable to start cdrouter')
 
         ok = False
+        last_err = None
         timeout = time() + 60
         while ok is False and time() < timeout:
             try:
                 c.system.time()
                 ok = True
                 break
-            except: # pylint: disable=bare-except
+            except Exception as e: # pylint: disable=broad-except
+                last_err = e
                 sleep(0.5)
         if ok is False:
-            raise ValueError('unable to connect to cdrouter')
+            raise ValueError('unable to connect to cdrouter at {}: {!r}\n{}'.format(
+                base, last_err, cdrouter_diagnostics(container)))
     except:
         container.stop(timeout=0)
         raise
