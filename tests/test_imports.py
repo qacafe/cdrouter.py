@@ -37,7 +37,9 @@ class TestImports:
     def test_stage_import_from_url(self, c):
         import_all_from_file(c, 'tests/testdata/example.gz')
 
-        url = '{}/results/{}'.format(c.base, 20220821222306)
+        # CDRouter fetches this URL itself, so use its own address inside the
+        # container: c.base is only reachable from the test (e.g. under DinD)
+        url = 'http://localhost/results/{}'.format(20220821222306)
         imp = c.imports.stage_import_from_url(url)
 
         assert imp.id == 2
